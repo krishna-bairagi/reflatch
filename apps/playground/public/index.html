@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  <title>RefLatch — npm / PyPI / Git Outbound Release Airlock Playground</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="hero">
+      <div class="hero-top">
+        <span class="pill pill-accent">RefLatch v1.0.0 · Plane 7</span>
+        <span class="pill pill-ok">100% Client-Side · connect-src 'none'</span>
+        <a class="pill pill-link" href="https://github.com/krishna-bairagi/reflatch" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      </div>
+      <h1>Drop your <code>.tgz</code>, <code>.whl</code>, or <code>.tar.gz</code> before it hits npm or PyPI.</h1>
+      <p class="subtitle">
+        Zero-upload browser airlock powered by the real <code>@reflatch/core</code> engine. Inspect packed bytes for
+        <code>.map</code> source leaks, <code>.pth</code> startup hijacks, phantom dependencies, tar/ZIP parser differentials,
+        and <code>git-receive-pack</code> mutable tag overwrites — works even with DevTools Network tab blocked.
+      </p>
+      <div class="honesty-banner">
+        <strong>Scope &amp; Threat Model Honesty:</strong>
+        Browser drop audits standalone artifact hygiene (and optional <code>HEAD</code> manifest/dep/script parity when you paste
+        <code>package.json</code> or <code>pyproject.toml</code>). Compiled <code>dist/*.js</code>/<code>.so</code> reproducibility
+        is explicitly out of scope. Pair with <strong>OIDC Trusted Publishing</strong>, <strong>GitHub Immutable Releases</strong>,
+        and staged publishing to defend against off-box stolen tokens.
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="RefLatch Playground Modes">
+      <button class="tab active" role="tab" aria-selected="true" data-tab="repros">March 2026 Repro Lab (6)</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="drop">Drop Your Own Artifact</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="token">Ed25519 Manifest Token Lab</button>
+    </nav>
+
+    <main>
+      <!-- TAB 1: MARCH 2026 REPRO LAB -->
+      <section class="panel active" id="panel-repros">
+        <div class="panel-head">
+          <h2>Sanitized March 2026 Structural Repro Fixtures &amp; Clean Controls</h2>
+          <p>Every fixture is built live in-browser as real gzip/tar, ZIP/RECORD, or Git pkt-line bytes and audited by the real engine.</p>
+        </div>
+        <div class="preset-grid" id="preset-grid"></div>
+      </section>
+
+      <!-- TAB 2: DROP YOUR OWN ARTIFACT -->
+      <section class="panel" id="panel-drop">
+        <div class="panel-head">
+          <h2>Zero-Upload Local Artifact Inspector</h2>
+          <p>Drag &amp; drop any real <code>.tgz</code>, <code>.whl</code>, or <code>.tar.gz</code> from disk. Nothing ever leaves your machine.</p>
+        </div>
+        <div class="drop-layout">
+          <div class="dropzone" id="dropzone" tabindex="0">
+            <div class="dropzone-title">Drop <code>.tgz</code>, <code>.whl</code>, or <code>.tar.gz</code> here</div>
+            <div class="dropzone-sub">or click to choose a file from your computer (max 32 MiB)</div>
+            <input type="file" id="file-input" accept=".tgz,.whl,.gz,.tar.gz,.pkt" hidden />
+          </div>
+          <div class="head-parity-box">
+            <label for="head-manifest-input">Optional <code>HEAD</code> Manifest (paste <code>package.json</code> or <code>pyproject.toml</code> for semantic parity):</label>
+            <textarea id="head-manifest-input" rows="7" placeholder='Paste HEAD package.json or pyproject.toml here to detect phantom deps & lifecycle drift...'></textarea>
+            <div class="drop-actions">
+              <button class="btn btn-secondary" id="btn-reaudit-file" disabled>Re-Audit Dropped File with HEAD Manifest</button>
+              <button class="btn btn-ghost" id="btn-clear-head">Clear</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ED25519 MANIFEST TOKEN LAB -->
+      <section class="panel" id="panel-token">
+        <div class="panel-head">
+          <h2>Ed25519 Semantic Release Manifest Token (<code>reflatch.manifest.v2</code>)</h2>
+          <p>Bind an audited artifact's SHA-256, SRI SHA-512, manifest digest, and RFC 6962 entries Merkle root to a canonical registry origin.</p>
+        </div>
+        <div class="token-controls">
+          <label>
+            Canonical Registry Origin
+            <input type="text" id="token-registry" value="https://registry.npmjs.org/" />
+          </label>
+          <div class="token-btn-row">
+            <button class="btn btn-primary" id="btn-sign-token">Generate Ed25519 Key &amp; Sign Current Artifact</button>
+            <button class="btn btn-danger" id="btn-tamper-token" disabled>Flip 1 Byte (Tamper Test)</button>
+          </div>
+        </div>
+        <div id="token-status" class="token-status">Run any audit first, then click Sign to mint an Ed25519 manifest token.</div>
+        <pre id="token-json" class="code-box"></pre>
+      </section>
+
+      <!-- SHARED LIVE AUDIT REPORT -->
+      <section class="report-card" id="report-card">
+        <div class="report-header">
+          <div>
+            <div class="report-kicker" id="report-kicker">ACTIVE AUDIT REPORT</div>
+            <h2 id="report-title">Select a fixture or drop an artifact...</h2>
+          </div>
+          <div class="report-badges">
+            <span class="verdict-pill" id="report-verdict">READY</span>
+            <button class="btn btn-ghost" id="btn-export-sarif" disabled>Download SARIF 2.1.0</button>
+          </div>
+        </div>
+
+        <p class="report-note" id="report-note"></p>
+
+        <div class="metrics-row">
+          <div class="metric">
+            <span class="metric-label">Risk Score</span>
+            <span class="metric-value" id="m-score">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Findings (Block / Warn)</span>
+            <span class="metric-value" id="m-counts">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Entries / Uncompressed</span>
+            <span class="metric-value" id="m-entries">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Parity Mode</span>
+            <span class="metric-value" id="m-parity">—</span>
+          </div>
+        </div>
+
+        <div class="hashes-grid">
+          <div class="hash-row"><span>Artifact SHA-256</span><code id="h-sha256">—</code></div>
+          <div class="hash-row"><span>RFC 6962 Entries Merkle Root</span><code id="h-merkle">—</code></div>
+          <div class="hash-row"><span>SRI SHA-512 / Manifest SHA-256</span><code id="h-sri">—</code></div>
+        </div>
+
+        <div class="findings-list" id="findings-list"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>RefLatch v1.0.0 · Apache-2.0 · Zero-Dependency <code>@reflatch/core</code></span>
+      <span>Part of the 7-Layer Autonomous Agent Safety Stack</span>
+    </footer>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

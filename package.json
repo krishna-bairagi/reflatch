@@ -1,0 +1,20 @@
+{
+  "name": "reflatch-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "npm / PyPI / Git Outbound Release & Artifact Airlock — prove packed .tgz, .whl, .tar.gz & Git ref updates match HEAD with zero .map leaks, zero .pth hijacks, and zero phantom deps.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test",
+    "bench": "bun run benchmarks/bench.ts",
+    "build:cli": "bun build packages/cli/src/index.ts --outfile dist/reflatch.js --target bun",
+    "build:playground": "bun build apps/playground/src/main.ts --outdir apps/playground/public --entry-naming '[name].[ext]' --target browser --minify"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.8.2"
+  }
+}

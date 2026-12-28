@@ -1,0 +1,12 @@
+{
+  "name": "reflatch",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "reflatch": "./src/index.ts"
+  },
+  "dependencies": {
+    "@reflatch/core": "workspace:*",
+    "@reflatch/daemon": "workspace:*"
+  }
+}

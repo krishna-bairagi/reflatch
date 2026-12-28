@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "lib": ["ES2022", "DOM"],
+    "types": ["bun"],
+    "paths": {
+      "@reflatch/core": ["./packages/core/src/index.ts"],
+      "@reflatch/daemon": ["./packages/daemon/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/**/*.ts",
+    "apps/**/*.ts",
+    "benchmarks/**/*.ts",
+    "tests/**/*.ts"
+  ]
+}

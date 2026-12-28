@@ -1,0 +1,75 @@
+name: "RefLatch Outbound Release Airlock"
+description: "Audit packed npm .tgz, PyPI .whl/.tar.gz, and Git release artifacts against HEAD with zero .map leaks, zero .pth hijacks, and zero phantom deps."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  artifacts:
+    description: "Space-separated glob(s) or file paths to audit (e.g. '*.tgz' or 'dist/*.whl dist/*.tar.gz')"
+    required: true
+  head-pkg:
+    description: "Optional path to committed HEAD package.json for npm semantic parity"
+    required: false
+    default: ""
+  head-pyproject:
+    description: "Optional path to committed HEAD pyproject.toml for PyPI semantic parity"
+    required: false
+    default: ""
+  lock-file:
+    description: "Optional path to .reflatch/release.lock"
+    required: false
+    default: ""
+  sarif-file:
+    description: "Optional output path for OASIS SARIF 2.1.0 report"
+    required: false
+    default: ""
+  strict:
+    description: "Fail on warnings (HOLD_APPROVAL) in addition to BLOCK findings"
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: "1.5.0"
+
+    - name: Install RefLatch dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd "${{ github.action_path }}"
+        bun install --frozen-lockfile
+
+    - name: Audit Release Artifacts
+      shell: bash
+      env:
+        INPUT_ARTIFACTS: ${{ inputs.artifacts }}
+        INPUT_HEAD_PKG: ${{ inputs.head-pkg }}
+        INPUT_HEAD_PYPROJECT: ${{ inputs.head-pyproject }}
+        INPUT_LOCK_FILE: ${{ inputs.lock-file }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_STRICT: ${{ inputs.strict }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        FILES=()
+        for pat in $INPUT_ARTIFACTS; do
+          for f in $pat; do
+            FILES+=("$f")
+          done
+        done
+        if [ "${#FILES[@]}" -eq 0 ]; then
+          echo "error: RefLatch matched zero artifact files for '${INPUT_ARTIFACTS}' (fail-closed)" >&2
+          exit 1
+        fi
+        ARGS=(check "${FILES[@]}")
+        if [ -n "$INPUT_HEAD_PKG" ]; then ARGS+=(--head-pkg "$INPUT_HEAD_PKG"); fi
+        if [ -n "$INPUT_HEAD_PYPROJECT" ]; then ARGS+=(--head-pyproject "$INPUT_HEAD_PYPROJECT"); fi
+        if [ -n "$INPUT_LOCK_FILE" ]; then ARGS+=(--lock "$INPUT_LOCK_FILE"); fi
+        if [ -n "$INPUT_SARIF_FILE" ]; then ARGS+=(--sarif "$INPUT_SARIF_FILE"); fi
+        if [ "$INPUT_STRICT" = "true" ]; then ARGS+=(--strict); fi
+        bun "${{ github.action_path }}/packages/cli/src/index.ts" "${ARGS[@]}"
