@@ -1,6 +1,6 @@
 {
   "name": "reflatch-workspace",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "npm / PyPI / Git Outbound Release & Artifact Airlock — prove packed .tgz, .whl, .tar.gz & Git ref updates match HEAD with zero .map leaks, zero .pth hijacks, and zero phantom deps.",
   "workspaces": [

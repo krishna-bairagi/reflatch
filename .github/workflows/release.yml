@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           bun run build:cli
-          test "$(bun dist/reflatch.js --version)" = "1.0.0"
+          test "$(bun dist/reflatch.js --version)" = "1.1.0"
           bun dist/reflatch.js demo
           mkdir -p release-assets
           cp dist/reflatch.js release-assets/reflatch.js

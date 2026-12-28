@@ -9,6 +9,7 @@ import {
   auditNpmTarball,
   auditPyPiSdist,
   auditPyPiWheel,
+  auditReleaseShellCommand,
   auditReportsToSarif,
   generateEd25519KeyPair,
   REPRO_SCENARIOS,
@@ -334,7 +335,7 @@ function initTokenLab(): void {
 function initSarifDownload(): void {
   document.getElementById("btn-export-sarif")!.addEventListener("click", () => {
     if (!activeReport) return;
-    const sarif = auditReportsToSarif([activeReport], "1.0.0");
+    const sarif = auditReportsToSarif([activeReport], "1.1.0");
     const blob = new Blob([JSON.stringify(sarif, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -345,11 +346,39 @@ function initSarifDownload(): void {
   });
 }
 
+function initHookLab(): void {
+  const input = document.getElementById("hook-cmd-input") as HTMLInputElement;
+  const statusEl = document.getElementById("hook-status")!;
+  const preEl = document.getElementById("hook-json")!;
+  const runBtn = document.getElementById("btn-run-hook")!;
+
+  const evaluate = (cmd: string) => {
+    const rep = auditReleaseShellCommand(cmd);
+    statusEl.textContent =
+      rep.verdict === "ALLOW"
+        ? `ALLOW (${rep.segmentsAnalyzed} segment(s) analyzed, 0 findings)`
+        : `${rep.verdict} (${rep.blockCount}B/${rep.warnCount}W): ${rep.findings[0]?.code} — ${rep.findings[0]?.reason}`;
+    statusEl.className = `token-status ${rep.verdict === "ALLOW" ? "ok" : "err"}`;
+    preEl.textContent = JSON.stringify(rep, null, 2);
+  };
+
+  runBtn.addEventListener("click", () => evaluate(input.value));
+  document.querySelectorAll<HTMLButtonElement>("[data-hook-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cmd = btn.getAttribute("data-hook-cmd") ?? "";
+      input.value = cmd;
+      evaluate(cmd);
+    });
+  });
+  evaluate(input.value);
+}
+
 function boot(): void {
   initTabs();
   initPresets();
   initDropzone();
   initTokenLab();
+  initHookLab();
   initSarifDownload();
   if (REPRO_SCENARIOS[0]) {
     void runScenario(REPRO_SCENARIOS[0]);

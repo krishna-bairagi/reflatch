@@ -14,3 +14,5 @@ export * from "./git-wire.ts";
 export * from "./crypto.ts";
 export * from "./sarif.ts";
 export * from "./scenarios.ts";
+export * from "./shell-hook.ts";
+export * from "./otlp.ts";

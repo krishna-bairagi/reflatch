@@ -72,9 +72,18 @@ export function classifyHttpStatusOutcome(
 export class RefLatchStore {
   private readonly db: Database;
   public readonly dbPath: string;
+  private readonly isReadonly: boolean;
 
-  constructor(dbPath: string) {
+  constructor(dbPath: string, opts: { readonly?: boolean } = {}) {
     this.dbPath = dbPath;
+    this.isReadonly = Boolean(opts.readonly);
+
+    if (this.isReadonly) {
+      this.db = new Database(dbPath, { readonly: true, create: false });
+      this.db.exec("PRAGMA busy_timeout = 5000;");
+      return;
+    }
+
     if (dbPath !== ":memory:") {
       const dir = dirname(dbPath);
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -447,7 +456,7 @@ export class RefLatchStore {
 
   close(): void {
     try {
-      if (this.dbPath !== ":memory:") {
+      if (!this.isReadonly && this.dbPath !== ":memory:") {
         this.db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
       }
     } finally {

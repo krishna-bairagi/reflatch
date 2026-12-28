@@ -5,3 +5,4 @@
 export * from "./store.ts";
 export * from "./git-quarantine.ts";
 export * from "./proxy.ts";
+export * from "./mcp-server.ts";

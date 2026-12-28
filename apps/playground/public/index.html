@@ -12,7 +12,7 @@
   <div class="shell">
     <header class="hero">
       <div class="hero-top">
-        <span class="pill pill-accent">RefLatch v1.0.0 · Plane 7</span>
+        <span class="pill pill-accent">RefLatch v1.1.0 · Plane 7</span>
         <span class="pill pill-ok">100% Client-Side · connect-src 'none'</span>
         <a class="pill pill-link" href="https://github.com/krishna-bairagi/reflatch" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
       </div>
@@ -35,6 +35,7 @@
       <button class="tab active" role="tab" aria-selected="true" data-tab="repros">March 2026 Repro Lab (6)</button>
       <button class="tab" role="tab" aria-selected="false" data-tab="drop">Drop Your Own Artifact</button>
       <button class="tab" role="tab" aria-selected="false" data-tab="token">Ed25519 Manifest Token Lab</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="hook">Agent PreToolUse Hook Lab</button>
     </nav>
 
     <main>
@@ -90,6 +91,33 @@
         <pre id="token-json" class="code-box"></pre>
       </section>
 
+      <!-- TAB 4: AGENT PRETOOLUSE HOOK LAB -->
+      <section class="panel" id="panel-hook">
+        <div class="panel-head">
+          <h2>POSIX-Tokenized Agent <code>PreToolUse</code> Release Hook Lab</h2>
+          <p>Test how RefLatch intercepts coding-agent shell calls (<code>npm publish</code>, <code>twine upload</code>, <code>git push --force</code>, nested <code>$(...)</code>, <code>bash -c</code>) BEFORE execution.</p>
+        </div>
+        <div class="token-controls">
+          <div class="token-btn-row" id="hook-presets">
+            <button class="btn btn-danger" type="button" data-hook-cmd="npm publish --access public">npm publish</button>
+            <button class="btn btn-danger" type="button" data-hook-cmd="bash -c 'python3 -m twine upload dist/*'">bash -c twine upload</button>
+            <button class="btn btn-danger" type="button" data-hook-cmd="git push origin --force refs/tags/v1.0.0">git push --force tag</button>
+            <button class="btn btn-danger" type="button" data-hook-cmd="git push -o ci.skip origin main">git push -o ci.skip</button>
+            <button class="btn btn-secondary" type="button" data-hook-cmd="npm pack && reflatch check *.tgz --head-pkg package.json">Safe: npm pack + check</button>
+            <button class="btn btn-secondary" type="button" data-hook-cmd="npm publish --registry http://127.0.0.1:8791">Safe: proxied publish</button>
+          </div>
+          <label>
+            Shell Command to Audit
+            <input type="text" id="hook-cmd-input" value="git push origin --force refs/tags/v1.0.0" />
+          </label>
+          <div class="token-btn-row">
+            <button class="btn btn-primary" type="button" id="btn-run-hook">Evaluate PreToolUse Hook</button>
+          </div>
+        </div>
+        <div id="hook-status" class="token-status">Click Evaluate or pick a preset above.</div>
+        <pre id="hook-json" class="code-box"></pre>
+      </section>
+
       <!-- SHARED LIVE AUDIT REPORT -->
       <section class="report-card" id="report-card">
         <div class="report-header">
@@ -135,7 +163,7 @@
     </main>
 
     <footer class="footer">
-      <span>RefLatch v1.0.0 · Apache-2.0 · Zero-Dependency <code>@reflatch/core</code></span>
+      <span>RefLatch v1.1.0 · Apache-2.0 · Zero-Dependency <code>@reflatch/core</code></span>
       <span>Part of the 7-Layer Autonomous Agent Safety Stack</span>
     </footer>
   </div>

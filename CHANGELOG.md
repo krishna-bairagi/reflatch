@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.1.0 — POSIX Agent PreToolUse Hook, W3C OTLP & MCP Server (2026-12-28)
+
+### Added
+- **POSIX-Tokenized Agent `PreToolUse` Release Hook (`packages/core/src/shell-hook.ts`, `reflatch check-cmd`, `reflatch hook-claude`):** Intercepts unproxied `npm`/`pnpm`/`yarn`/`bun publish`, npm registry admin mutations, unproxied `twine upload`/`uv publish`/`poetry publish`/`flit`/`hatch`/`maturin publish`, destructive `git push` (`-f`/`--force`/`-fu`/`-df`/`--delete`/`:refs/...`/`+refs/...`/`-o ci.skip`/`-c push.pushOption=...`), and mutable `git tag -f/-d` before execution — with full ANSI-C `$'...'`, `\<LF>` line continuation, nested `$(...)`/backtick, `{ ...; }`, redirection, and wrapper (`env`/`sudo`/`bash -c`/`npx`/`python -m`) awareness at 0% FPR.
+- **W3C Trace-Correlated OpenTelemetry Exporter (`packages/core/src/otlp.ts`, `reflatch export-otlp`):** Emits OpenTelemetry `ExportTraceServiceRequest` JSON with `uint64` nanosecond bounds, collision-free `traceId`s, and strict parent-span enclosure.
+- **Zero-Dependency JSON-RPC 2.0 MCP Stdio Server (`packages/daemon/src/mcp-server.ts`, `reflatch mcp`):** 4 strictly read-only audit tools (`reflatch_check_shell_command`, `reflatch_audit_artifact_file`, `reflatch_audit_repro_scenario`, `reflatch_list_ambiguous_slots`) with 4 MiB per-line framing & serialized async queue.
+- **Live Playground Tab 4 (`Agent PreToolUse Hook Lab`):** Interactive client-side POSIX hook lab (`connect-src 'none'`).
+- **2nd Independent Staff Security Red-Team Audit (14/14 Findings Closed before `v1.1.0`):** Closed all P0 & P1 bypasses across shell-hook, OTLP, read-only MCP store access, and CLI argument/stdin handling (38 cumulative red-team fixes on RefLatch; 52/52 tests, 1,080+ assertions).
+
 ## v1.0.0 — General Availability (2026-12-28)
 
 ### Core Engine (`@reflatch/core` — Zero External Dependencies)

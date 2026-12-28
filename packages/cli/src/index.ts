@@ -14,6 +14,7 @@ import {
   openSync,
   readSync,
   renameSync,
+  unlinkSync,
   writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -23,7 +24,9 @@ import {
   auditNpmTarball,
   auditPyPiSdist,
   auditPyPiWheel,
+  auditReleaseShellCommand,
   auditReportsToSarif,
+  buildRefLatchOtlpTrace,
   derivePublicKeyHexFromPrivate,
   generateEd25519KeyPair,
   parseStrictJson,
@@ -34,9 +37,9 @@ import {
   type ReleaseManifestArtifactSlot,
   type SignedReleaseManifestToken,
 } from "@reflatch/core";
-import { RefLatchStore, resolveDefaultStateDbPath, startRefLatchProxy } from "@reflatch/daemon";
+import { RefLatchStore, resolveDefaultStateDbPath, startRefLatchMcpStdioServer, startRefLatchProxy } from "@reflatch/daemon";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 
 /** Reads a regular file safely with O_NOFOLLOW | O_NONBLOCK and a strict byte limit. */
@@ -61,7 +64,7 @@ function readFileSafeBytes(filePath: string, maxBytes = MAX_FILE_BYTES): Uint8Ar
 }
 
 function readFileSafeText(filePath: string, maxBytes = 4 * 1024 * 1024): string {
-  return new TextDecoder("utf-8", { fatal: false }).decode(readFileSafeBytes(filePath, maxBytes));
+  return new TextDecoder("utf-8", { fatal: true }).decode(readFileSafeBytes(filePath, maxBytes));
 }
 
 function readKeyFileStrict0600(filePath: string): string {
@@ -88,6 +91,7 @@ function readKeyFileStrict0600(filePath: string): string {
 }
 
 function writeAtomicSecureFile(destPath: string, content: string, mode = 0o600): void {
+  if (!destPath.trim()) throw new Error("Output file path must not be empty");
   const abs = resolve(destPath);
   const dir = dirname(abs);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -99,49 +103,89 @@ function writeAtomicSecureFile(destPath: string, content: string, mode = 0o600):
     (fsConstants.O_NOFOLLOW ?? 0);
   const fd = openSync(tmp, flags, mode);
   try {
-    const buf = Buffer.from(content, "utf8");
-    let off = 0;
-    while (off < buf.length) {
-      off += writeSync(fd, buf, off, buf.length - off);
+    try {
+      const buf = Buffer.from(content, "utf8");
+      let off = 0;
+      while (off < buf.length) {
+        off += writeSync(fd, buf, off, buf.length - off);
+      }
+    } finally {
+      closeSync(fd);
     }
-  } finally {
-    closeSync(fd);
+    try {
+      chmodSync(tmp, mode);
+    } catch {
+      // Best-effort
+    }
+    renameSync(tmp, abs);
+  } catch (err) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // Best-effort cleanup
+    }
+    throw err;
   }
-  try {
-    chmodSync(tmp, mode);
-  } catch {
-    // Best-effort
-  }
-  renameSync(tmp, abs);
 }
+
+const BOOLEAN_FLAGS = new Set(["json", "strict", "version", "help"]);
 
 function parseArgs(argv: string[]): { cmd: string | undefined; positionals: string[]; flags: Record<string, string | boolean> } {
   const positionals: string[] = [];
   const flags: Record<string, string | boolean> = {};
   let cmd: string | undefined;
 
+  // Special-case `check-cmd`: ONLY parse leading `--json` or `--` before capturing raw shell command verbatim!
+  if (argv[0] === "check-cmd") {
+    cmd = "check-cmd";
+    let idx = 1;
+    while (idx < argv.length) {
+      if (argv[idx] === "--json") {
+        flags.json = true;
+        idx++;
+        continue;
+      }
+      if (argv[idx] === "--") {
+        idx++;
+        break;
+      }
+      break;
+    }
+    for (; idx < argv.length; idx++) positionals.push(argv[idx]!);
+    return { cmd, positionals, flags };
+  }
+
+  let stopFlags = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a === "--version" || a === "-v") {
+    if (!stopFlags && a === "--") {
+      stopFlags = true;
+      continue;
+    }
+    if (!stopFlags && (a === "--version" || a === "-v")) {
       flags.version = true;
       continue;
     }
-    if (a === "--help" || a === "-h") {
+    if (!stopFlags && (a === "--help" || a === "-h")) {
       flags.help = true;
       continue;
     }
-    if (a.startsWith("--")) {
+    if (!stopFlags && a.startsWith("--")) {
       const eq = a.indexOf("=");
       if (eq > 2) {
         flags[a.slice(2, eq)] = a.slice(eq + 1);
       } else {
         const key = a.slice(2);
-        const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith("--")) {
-          flags[key] = next;
-          i++;
-        } else {
+        if (BOOLEAN_FLAGS.has(key)) {
           flags[key] = true;
+        } else {
+          const next = argv[i + 1];
+          if (next !== undefined && !next.startsWith("--")) {
+            flags[key] = next;
+            i++;
+          } else {
+            flags[key] = true;
+          }
         }
       }
       continue;
@@ -154,7 +198,11 @@ function parseArgs(argv: string[]): { cmd: string | undefined; positionals: stri
 
 function strFlag(flags: Record<string, string | boolean>, name: string): string | undefined {
   const v = flags[name];
-  return typeof v === "string" ? v : undefined;
+  if (v === undefined) return undefined;
+  if (typeof v !== "string" || !v.trim()) {
+    throw new Error(`Flag '--${name}' requires a non-empty value`);
+  }
+  return v;
 }
 
 function loadLockFile(lockPath?: string): ReleaseLockFile | null {
@@ -231,6 +279,10 @@ Usage:
                            [--lock .reflatch/release.lock] [--ecosystem npm|pypi-wheel|pypi-sdist]
                            [--registry-host registry.npmjs.org] [--sarif out.sarif] [--json] [--strict]
   reflatch check-git-pkt <pkt-file> [--lock .reflatch/release.lock] [--json]
+  reflatch check-cmd "<shell command>" [--json]
+  reflatch hook-claude                               (reads Claude Code PreToolUse JSON on stdin)
+  reflatch export-otlp <file...> [--out otlp.json] [--head-pkg package.json] [--head-pyproject pyproject.toml]
+  reflatch mcp                                       (JSON-RPC 2.0 MCP stdio server, 4 read-only audit tools)
   reflatch keygen [--out ~/.reflatch/keys/approver.json]
   reflatch approve <file...> --key <approver.json> --registry <url> --out <token.json>
                              [--ttl 900] [--head-pkg package.json] [--head-pyproject pyproject.toml]
@@ -356,6 +408,150 @@ async function main(): Promise<void> {
     if (flags.json) console.log(JSON.stringify(report, null, 2));
     else printReportHuman(report);
     process.exit(report.verdict === "ALLOW" ? 0 : 1);
+  }
+
+  if (cmd === "check-cmd") {
+    const shellCmd = positionals.join(" ").trim();
+    if (!shellCmd) {
+      console.error("Error: reflatch check-cmd requires a shell command string.");
+      process.exit(1);
+    }
+    const rep = auditReleaseShellCommand(shellCmd);
+    if (flags.json) {
+      console.log(JSON.stringify(rep, null, 2));
+    } else {
+      console.log(`[${rep.verdict}] analyzed ${rep.segmentsAnalyzed} segment(s) | findings=${rep.blockCount}B/${rep.warnCount}W`);
+      for (const f of rep.findings) {
+        console.log(`  - [${f.severity.toUpperCase()}] ${f.code}: ${f.reason}`);
+      }
+    }
+    process.exit(rep.verdict === "ALLOW" ? 0 : 1);
+  }
+
+  if (cmd === "hook-claude") {
+    // Claude Code PreToolUse stdin JSON hook (fail-closed on malformed JSON or blocked release commands!)
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of process.stdin) {
+      const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += b.byteLength;
+      if (total > 2 * 1024 * 1024) {
+        console.log(
+          JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: "PreToolUse",
+              permissionDecision: "deny",
+              permissionDecisionReason: "RefLatch: PreToolUse payload exceeded 2 MiB limit (fail-closed).",
+            },
+          })
+        );
+        process.exit(0);
+      }
+      chunks.push(b);
+    }
+    let raw: string;
+    try {
+      raw = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)).trim();
+    } catch {
+      console.log(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "RefLatch: Invalid UTF-8 in PreToolUse stdin (fail-closed).",
+          },
+        })
+      );
+      process.exit(0);
+    }
+    let commandStr = "";
+    try {
+      const parsed = parseStrictJson(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("PreToolUse payload must be a JSON object");
+      }
+      const pObj = parsed as { tool_name?: unknown; tool_input?: unknown };
+      const isBashTool = pObj.tool_name === "Bash" || pObj.tool_name === "bash" || pObj.tool_name === undefined;
+      if (pObj.tool_input !== undefined) {
+        if (!pObj.tool_input || typeof pObj.tool_input !== "object" || Array.isArray(pObj.tool_input)) {
+          throw new Error("tool_input must be a JSON object");
+        }
+        const ti = pObj.tool_input as { command?: unknown };
+        if (ti.command !== undefined) {
+          if (typeof ti.command !== "string") {
+            throw new Error("tool_input.command must be a string");
+          }
+          commandStr = ti.command;
+        } else if (isBashTool) {
+          throw new Error("Bash tool_input missing string command");
+        }
+      } else if (isBashTool) {
+        throw new Error("Bash PreToolUse payload missing tool_input");
+      }
+    } catch (err) {
+      console.log(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: `RefLatch: Invalid PreToolUse stdin (${err instanceof Error ? err.message : String(err)}) — fail-closed.`,
+          },
+        })
+      );
+      process.exit(0);
+    }
+    if (!commandStr) process.exit(0);
+    const rep = auditReleaseShellCommand(commandStr);
+    if (rep.verdict !== "ALLOW") {
+      console.log(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: `RefLatch blocked release command (${rep.findings[0]?.code ?? rep.verdict}): ${rep.findings[0]?.reason ?? "denied"}`,
+          },
+        })
+      );
+    }
+    process.exit(0);
+  }
+
+  if (cmd === "export-otlp") {
+    if (positionals.length === 0) {
+      console.error("Error: reflatch export-otlp requires at least one artifact file.");
+      process.exit(1);
+    }
+    const lockFile = loadLockFile(strFlag(flags, "lock"));
+    const headPkgPath = strFlag(flags, "head-pkg");
+    const headPyPath = strFlag(flags, "head-pyproject");
+    const headPackageJsonText = headPkgPath ? readFileSafeText(headPkgPath) : undefined;
+    const headPyprojectTomlText = headPyPath ? readFileSafeText(headPyPath) : undefined;
+    const reports: ArtifactAuditReport[] = [];
+    for (const file of positionals) {
+      reports.push(
+        await auditSingleArtifactFile(file, {
+          ecosystem: strFlag(flags, "ecosystem"),
+          headPackageJsonText,
+          headPyprojectTomlText,
+          lockFile,
+        })
+      );
+    }
+    const otlp = await buildRefLatchOtlpTrace(reports, { toolVersion: VERSION });
+    const out = strFlag(flags, "out");
+    const text = JSON.stringify(otlp, null, 2) + "\n";
+    if (out) {
+      writeAtomicSecureFile(out, text, 0o644);
+      console.log(`Wrote W3C OTLP trace (${reports.length + 1} spans) to ${resolve(out)}`);
+    } else {
+      process.stdout.write(text);
+    }
+    return;
+  }
+
+  if (cmd === "mcp") {
+    startRefLatchMcpStdioServer();
+    return;
   }
 
   if (cmd === "keygen") {
